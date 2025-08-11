@@ -1,0 +1,61 @@
+services:
+  # backend:
+  #   build:
+  #     context: ./backend
+  #     dockerfile: Dockerfile
+  #   ports:
+  #     - "8080:8080"
+  #   environment:
+  #     - PORT=8080
+  #   volumes:
+  #     - ./backend:/app
+  #   command: ["npx", "ts-node", "--esm", "app.ts"]
+  #   depends_on:
+  #     - otel-collector
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:latest
+    container_name: otel-collector
+    command: ["--config", "/etc/otel-collector-config.yaml"]
+    ports:
+      - "4317:4317" # OTLP gRPC
+      - "4318:4318" # OTLP HTTP
+    volumes:
+      - ./otel-collector-config.yaml:/etc/otel-collector-config.yaml
+    # Uncomment the following lines if you have a custom CA bundle
+      # - ./ca-bundle.crt:/usr/local/share/ca-certificates/ca-bundle.crt
+    # environment:
+      # - AWS_CA_BUNDLE=/usr/local/share/ca-certificates/ca-bundle.crt
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: prometheus
+    restart: always
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml
+    depends_on:
+      - otel-collector
+    # command:
+    #   - "--config.file=/etc/prometheus/prometheus.yml"
+    #   - "--web.listen-address=:9090"
+    #   - "--web.enable-lifecycle"
+
+  grafana:
+    image: grafana/grafana-oss
+    ports:
+      - 3000:3000
+    volumes:
+      # https://grafana.com/docs/grafana/latest/administration/provisioning/#config-file-locations
+      - ./grafana/grafana.ini:/etc/grafana/grafana.ini
+
+      # https://grafana.com/docs/grafana/latest/administration/provisioning/#data-sources
+      - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources
+
+      # https://grafana.com/docs/grafana/latest/administration/provisioning/#provision-folders-structure-from-filesystem-to-grafana
+      - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards
+      - ./grafana/dashboards:/etc/dashboards
+
+    depends_on:
+      - prometheus
